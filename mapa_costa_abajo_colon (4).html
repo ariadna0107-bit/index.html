@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapa de Actores – Costa Abajo de Colón</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root{
+    --ink:#1c2b24; --paper:#f7f5ef; --accent:#2f6b4f; --accent2:#c96a3a;
+    --line:#d8d2c2;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;font-family:'Georgia','Times New Roman',serif;background:var(--paper);color:var(--ink);}
+  #app{display:flex;flex-direction:column;height:100%;}
+  header{
+    padding:14px 20px 10px; background:linear-gradient(120deg,#1c2b24,#2f6b4f);
+    color:#f7f5ef; box-shadow:0 2px 6px rgba(0,0,0,.25); z-index:1000;
+  }
+  header h1{margin:0;font-size:1.25rem;font-weight:600;letter-spacing:.3px;}
+  header p{margin:4px 0 0;font-size:.8rem;opacity:.85;font-family:Arial,sans-serif;}
+  #main{flex:1;display:flex;min-height:0;}
+  #map{flex:1;min-width:0;}
+  #sidebar{
+    width:300px;flex-shrink:0;background:#fff;border-left:1px solid var(--line);
+    overflow-y:auto;padding:14px;font-family:Arial,sans-serif;font-size:.82rem;
+  }
+  #sidebar h2{font-family:Georgia,serif;font-size:1rem;margin:4px 0 8px;color:var(--accent);}
+  .filter-group{margin-bottom:14px;}
+  .filter-group label{display:block;margin:3px 0;cursor:pointer;}
+  .filter-group input{margin-right:6px;}
+  .legend-item{display:flex;align-items:center;gap:6px;margin:4px 0;}
+  .legend-dot{width:14px;height:14px;border-radius:50%;flex-shrink:0;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);}
+  .divider{border:none;border-top:1px solid var(--line);margin:12px 0;}
+  .stat{font-size:.75rem;color:#555;margin-top:6px;}
+  .leaflet-popup-content{font-family:Arial,sans-serif;font-size:.85rem;max-width:260px;}
+  .popup-title{font-weight:bold;color:var(--accent);margin-bottom:4px;font-size:.9rem;}
+  .popup-tag{display:inline-block;background:var(--accent);color:#fff;font-size:.68rem;padding:2px 7px;border-radius:10px;margin-bottom:6px;}
+  .popup-district{color:var(--accent2);font-weight:600;font-size:.72rem;text-transform:uppercase;letter-spacing:.4px;}
+  .popup-presence{font-size:.72rem;color:#777;margin-top:4px;font-style:italic;}
+  .center-label{background:#fff;border:1px solid var(--accent2);border-radius:4px;padding:2px 6px;font-size:.72rem;font-weight:bold;color:var(--accent2);font-family:Arial,sans-serif;white-space:nowrap;}
+  button.reset-btn{
+    background:var(--accent);color:#fff;border:none;border-radius:5px;padding:7px 10px;
+    font-size:.78rem;cursor:pointer;width:100%;margin-top:8px;
+  }
+  button.reset-btn:hover{background:var(--accent2);}
+  @media (max-width:760px){
+    #main{flex-direction:column;}
+    #sidebar{width:100%;max-height:38%;order:2;border-left:none;border-top:1px solid var(--line);}
+    #map{order:1;height:62%;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🗺️ Bitácora de Actores, Gobernanza y Entidades Públicas</h1>
+    <p>Costa Abajo de Colón — Distritos de Chagres, Donoso y Omar Torrijos Herrera</p>
+  </header>
+  <div id="main">
+    <div id="map"></div>
+    <div id="sidebar">
+      <h2>Distritos</h2>
+      <div class="filter-group" id="district-filters"></div>
+      <hr class="divider">
+      <h2>Tipo de actor</h2>
+      <div class="filter-group" id="type-filters"></div>
+      <button class="reset-btn" id="reset-btn">Mostrar todos</button>
+      <hr class="divider">
+      <h2>Leyenda</h2>
+      <div id="legend"></div>
+      <div class="stat" id="stat-count"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DATA = {"centers": {"Chagres": [9.2361111111111, -80.086111111111], "Donoso": [9.15, -80.316666666667], "Omar Torrijos Herrera": [8.81, -80.56]}, "actors": [{"name": "El Pargo Lunar (Restaurante Ecológico)", "district": "Chagres", "type": "OBC", "desc": "Promueve el ecoturismo, la educación ambiental, la conservación de ecosistemas costeros y marinos, y actividades culturales para residentes y visitantes.", "presence": "", "lat": 9.15, "lng": -80.15, "group": "actor"}, {"name": "Fundación Chagres", "district": "Chagres", "type": "Fundación", "desc": "Trabaja en la conservación del Parque Nacional Chagres y su zona de amortiguamiento, en coordinación con el Ministerio de Ambiente y las comunidades.", "presence": "", "lat": 9.1997, "lng": -80.12382, "group": "actor"}, {"name": "Fundación Geoversity", "district": "Chagres", "type": "Fundación", "desc": "Fomenta modelos de turismo sostenible con comunidades indígenas de la cuenca del río Chagres, impulsando la reducción de la huella de carbono y el desarrollo económico local.", "presence": "", "lat": 9.17498, "lng": -80.10364, "group": "actor"}, {"name": "Cooperativa Tranchichi Emberá Drúa", "district": "Chagres", "type": "Cooperativa", "desc": "Organización indígena que desarrolla actividades de turismo sostenible dentro del Parque Nacional Chagres mediante el cooperativismo.", "presence": "", "lat": 9.20215, "lng": -80.07637, "group": "actor"}, {"name": "APRONAD Panamá", "district": "Chagres", "type": "ONG", "desc": "Desarrolla programas de reforestación, reciclaje, gestión de residuos sólidos y ecoturismo.", "presence": "", "lat": 9.1997, "lng": -80.04841, "group": "actor"}, {"name": "Alcaldía y Concejo Municipal de Chagres", "district": "Chagres", "type": "Gobierno local", "desc": "Administra el distrito mediante la Alcaldía y siete representantes de corregimiento (Nuevo Chagres, Achiote, El Guabo, La Encantada, Palmas Bellas, Piña y Salud).", "presence": "", "lat": 9.21456, "lng": -80.01803, "group": "actor"}, {"name": "Defensores Unidos del Manglar de Sajalices (DEUMSA)", "district": "Donoso", "type": "OBC", "desc": "Organización ambiental que desarrolla proyectos de ecoturismo, apicultura, agricultura sostenible, viveros forestales, pesca artesanal y conservación de manglares.", "presence": "", "lat": 9.13803, "lng": -80.35449, "group": "actor"}, {"name": "Donoso Eco Cultural", "district": "Donoso", "type": "OBC", "desc": "Ejecuta proyectos de investigación científica, restauración forestal, gestión de residuos, turismo ecológico, viveros y artesanías sostenibles.", "presence": "", "lat": 9.1226, "lng": -80.36338, "group": "actor"}, {"name": "Guerreros del Mar", "district": "Donoso", "type": "OBC", "desc": "Integrada por pescadores y agricultores que promueven la protección ambiental y la defensa del territorio frente a actividades extractivas mediante acciones pacíficas.", "presence": "", "lat": 9.10318, "lng": -80.36515, "group": "actor"}, {"name": "Despierta Donoso", "district": "Donoso", "type": "Movimiento comunitario", "desc": "Defiende los derechos territoriales de familias campesinas afectadas por conflictos de tenencia de tierras asociados a proyectos mineros.", "presence": "", "lat": 9.1191, "lng": -80.33556, "group": "actor"}, {"name": "Coordinadora Campesina por la Tierra", "district": "Donoso", "type": "OBC", "desc": "Agrupa familias rurales e indígenas que luchan por la titulación de tierras y la protección de los recursos hídricos y ambientales.", "presence": "", "lat": 9.10246, "lng": -80.3303, "group": "actor"}, {"name": "Asociación de Productores de Café La Ceiba", "district": "Donoso", "type": "Asociación de productores", "desc": "Produce, procesa y comercializa café artesanal bajo sistemas agroforestales sostenibles.", "presence": "", "lat": 9.087, "lng": -80.31667, "group": "actor"}, {"name": "DONLAP (Asoc. de Productores de Donoso y La Pintada)", "district": "Donoso", "type": "Asociación de productores", "desc": "Organización agropecuaria conformada por 34 productores de frutas y verduras con vínculos comerciales regionales.", "presence": "", "lat": 9.11604, "lng": -80.30693, "group": "actor"}, {"name": "Cooperativa Coomatex", "district": "Donoso", "type": "Cooperativa", "desc": "Participa en iniciativas de turismo rural comunitario y programas de desarrollo económico local.", "presence": "", "lat": 9.10674, "lng": -80.29021, "group": "actor"}, {"name": "Promotores turísticos de Coclesito", "district": "Donoso", "type": "Empresarios locales", "desc": "Desarrollan iniciativas de turismo rural y agroturismo como alternativa económica para la comunidad.", "presence": "", "lat": 9.10318, "lng": -80.26819, "group": "actor"}, {"name": "IPACOOP", "district": "Donoso", "type": "Institución gubernamental", "desc": "Promueve el cooperativismo mediante capacitación y fortalecimiento organizacional en la región.", "presence": "", "lat": 9.13043, "lng": -80.2833, "group": "actor"}, {"name": "Alcaldía y Concejo Municipal de Donoso", "district": "Donoso", "type": "Gobierno local", "desc": "Encabezados por el alcalde Edilberto Medina Mejía. El Concejo Municipal es presidido por Ismael Gaitán; la vicepresidencia corresponde a Fernando Johnson.", "presence": "", "lat": 9.13324, "lng": -80.26371, "group": "actor"}, {"name": "Emprendedores con Igualdad de Género", "district": "Omar Torrijos Herrera", "type": "OBC", "desc": "Organización que impulsa la conservación ambiental, la educación ecológica y la participación de mujeres en procesos de desarrollo sostenible.", "presence": "", "lat": 8.79803, "lng": -80.59782, "group": "actor"}, {"name": "Artesanos que labran madera", "district": "Omar Torrijos Herrera", "type": "Emprendedores locales", "desc": "Elaboran artesanías utilizando madera reciclada proveniente de árboles caídos, evitando la tala y promoviendo prácticas sostenibles.", "presence": "", "lat": 8.761, "lng": -80.56, "group": "actor"}, {"name": "Alcaldía y Concejo Municipal de Omar Torrijos Herrera", "district": "Omar Torrijos Herrera", "type": "Gobierno local", "desc": "Administración encabezada por el alcalde Eulalio Yángüez y los representantes de San José del General, San Juan de Turbe y Nueva Esperanza.", "presence": "", "lat": 8.78845, "lng": -80.49192, "group": "actor"}, {"name": "Ministerio de Ambiente (MiAmbiente)", "district": "Chagres", "type": "Ambiente y recursos naturales", "desc": "Administración del Parque Nacional Chagres y áreas protegidas; control de áreas de uso múltiple.", "presence": "Permanente", "lat": 9.20111, "lng": -80.15583, "group": "public"}, {"name": "Autoridad del Canal de Panamá (ACP)", "district": "Chagres", "type": "Ambiente y recursos naturales", "desc": "Gestión de la cuenca hidrográfica del Canal; monitoreo del Río Chagres y Lago Alhajuela.", "presence": "Permanente", "lat": 9.17014, "lng": -80.15651, "group": "public"}, {"name": "Autoridad Nacional del Agua (CONAGUA)", "district": "Donoso", "type": "Ambiente y recursos naturales", "desc": "Gestión integrada de cuencas; comités de cuenca de río Indio y río Chagres.", "presence": "Intervención por proyecto", "lat": 9.115, "lng": -80.38638, "group": "public"}, {"name": "Autoridad de Turismo de Panamá (ATP)", "district": "Chagres", "type": "Turismo y producción", "desc": "Promoción del turismo sostenible y comunitario; apoyo a iniciativas en comunidades indígenas Emberá del Parque Nacional Chagres.", "presence": "Intermitente", "lat": 9.137, "lng": -80.141, "group": "public"}, {"name": "Ministerio de Desarrollo Agropecuario (MIDA)", "district": "Donoso", "type": "Turismo y producción", "desc": "Agencias en Río Indio (Donoso) y Chagres; asistencia técnica a productores y sistemas agroforestales (café y cacao).", "presence": "Permanente", "lat": 9.08403, "lng": -80.38706, "group": "public"}, {"name": "Banco de Desarrollo Agropecuario (BDA)", "district": "Donoso", "type": "Turismo y producción", "desc": "Crédito de aspecto rural para productores de los tres distritos; oficina regional en Colón.", "presence": "Intervención por proyecto", "lat": 9.05089, "lng": -80.37155, "group": "public"}, {"name": "Ministerio de Salud (MINSA) - Chagres", "district": "Chagres", "type": "Salud y saneamiento", "desc": "Instalación de salud en Palmas Bellas; rehabilitación de acueductos rurales y supervisión de JAAR.", "presence": "Permanente", "lat": 9.16689, "lng": -80.09811, "group": "public"}, {"name": "Ministerio de Salud (MINSA) - Donoso", "district": "Donoso", "type": "Salud y saneamiento", "desc": "Instalación de salud en Río Indio; rehabilitación de acueductos rurales y supervisión de JAAR.", "presence": "Permanente", "lat": 9.08078, "lng": -80.32866, "group": "public"}, {"name": "Ministerio de Salud (MINSA) - Omar Torrijos", "district": "Omar Torrijos Herrera", "type": "Salud y saneamiento", "desc": "Instalación de salud en Coclesito; rehabilitación de acueductos rurales y supervisión de JAAR.", "presence": "Permanente", "lat": 8.775, "lng": -80.62972, "group": "public"}, {"name": "Caja de Seguro Social (CSS)", "district": "Donoso", "type": "Salud y saneamiento", "desc": "Atención médica a personas aseguradas; cobertura extendida por el MINSA en comunidades remotas o de difícil acceso.", "presence": "Intermitente", "lat": 9.06101, "lng": -80.30124, "group": "public"}, {"name": "IDAAN (Instituto de Acueductos)", "district": "Chagres", "type": "Salud y saneamiento", "desc": "Proyectos de infraestructura de agua potable en Palmas Bellas, Nuevo Chagres, Salud y Piña; coordinación con acueductos comunitarios.", "presence": "Intervención por proyecto", "lat": 9.14712, "lng": -80.07069, "group": "public"}, {"name": "Ministerio de Educación (MEDUCA)", "district": "Donoso", "type": "Educación y desarrollo social", "desc": "Escuelas en los tres distritos; IPT Gil Betegón Martínez en Río Indio y rehabilitación de infraestructura escolar.", "presence": "Permanente", "lat": 9.05089, "lng": -80.26178, "group": "public"}, {"name": "Ministerio de Desarrollo Social (MIDES)", "district": "Donoso", "type": "Educación y desarrollo social", "desc": "Programas de adultos mayores (515+ en Donoso), Ángel Guardián, CAIPI Palmas Bellas y Red de Oportunidades.", "presence": "Permanente", "lat": 9.09869, "lng": -80.26191, "group": "public"}, {"name": "IFARHU (Formación y becas)", "district": "Chagres", "type": "Educación y desarrollo social", "desc": "Otorgamiento de becas a estudiantes de comunidades de los tres distritos.", "presence": "Intermitente", "lat": 9.137, "lng": -80.03122, "group": "public"}, {"name": "INADEH (Formación técnica)", "district": "Omar Torrijos Herrera", "type": "Educación y desarrollo social", "desc": "Capacitación en oficios técnicos y emprendimiento para residentes de la Costa Abajo de Colón.", "presence": "Intermitente", "lat": 8.765, "lng": -80.47037, "group": "public"}, {"name": "Gobernación de Colón (MINGOB)", "district": "Chagres", "type": "Institucional / general", "desc": "Coordinación provincial y articulación del Plan Colmena en comunidades de pobreza multidimensional.", "presence": "Permanente", "lat": 9.1848, "lng": -80.03136, "group": "public"}, {"name": "Autoridad Nacional de Tierras (ANATI)", "district": "Donoso", "type": "Institucional / general", "desc": "Catastro y titulación de tierras en la cuenca del río Indio y zonas de amortiguamiento del Parque Nacional Chagres.", "presence": "Intervención por proyecto", "lat": 9.105, "lng": -80.22703, "group": "public"}, {"name": "Sistema Nacional de Protección Civil (SINAPROC)", "district": "Chagres", "type": "Institucional / general", "desc": "Atención ante emergencias y presencia en eventos de riesgo hídrico en la cuenca del Chagres.", "presence": "Intermitente", "lat": 9.19111, "lng": -79.99648, "group": "public"}]};
+
+// Category -> {color, icon}
+const STYLE = {
+  "OBC": {color:"#2f6b4f", icon:"🌳"},
+  "Fundación": {color:"#3d7ea6", icon:"🏛️"},
+  "ONG": {color:"#7a4fa3", icon:"🤝"},
+  "Cooperativa": {color:"#c96a3a", icon:"🔄"},
+  "Asociación de productores": {color:"#a68b3d", icon:"🌾"},
+  "Movimiento comunitario": {color:"#b0392f", icon:"✊"},
+  "Empresarios locales": {color:"#3a8f8f", icon:"💼"},
+  "Institución gubernamental": {color:"#555b8c", icon:"🏦"},
+  "Gobierno local": {color:"#1c2b24", icon:"🏢"},
+  "Ambiente y recursos naturales": {color:"#2e7d32", icon:"🌿"},
+  "Turismo y producción": {color:"#e08a2b", icon:"🧭"},
+  "Salud y saneamiento": {color:"#c62828", icon:"⚕️"},
+  "Educación y desarrollo social": {color:"#5e35b1", icon:"📚"},
+  "Institucional / general": {color:"#37474f", icon:"🏛️"}
+};
+
+const map = L.map('map', {zoomControl:true}).setView([9.0, -80.32], 10);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+  maxZoom: 18
+}).addTo(map);
+
+// District boundary hint (rough, for orientation only)
+const districtColors = {"Chagres":"#2f6b4f","Donoso":"#c96a3a","Omar Torrijos Herrera":"#555b8c"};
+
+// Official center points with dashed verification circle
+Object.entries(DATA.centers).forEach(([name, coords]) => {
+  const [lat,lng] = coords;
+  L.circle([lat,lng], {
+    radius: 9000,
+    color: districtColors[name] || "#333",
+    weight: 2,
+    dashArray: "6,6",
+    fillOpacity: 0.04
+  }).addTo(map);
+  L.marker([lat,lng], {
+    icon: L.divIcon({
+      className:'',
+      html:`<div class="center-label">📍 Centro oficial — ${name}</div>`,
+      iconSize:[0,0],
+      iconAnchor:[-10,10]
+    })
+  }).addTo(map);
+});
+
+function makeIcon(cat){
+  const s = STYLE[cat] || {color:"#333", icon:"📌"};
+  return L.divIcon({
+    className:'',
+    html:`<div style="background:${s.color};width:28px;height:28px;border-radius:50% 50% 50% 0;
+      transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;
+      box-shadow:0 2px 4px rgba(0,0,0,.4);border:2px solid #fff;">
+      <span style="transform:rotate(45deg);font-size:14px;">${s.icon}</span></div>`,
+    iconSize:[28,28],
+    iconAnchor:[14,28],
+    popupAnchor:[0,-26]
+  });
+}
+
+const markers = [];
+DATA.actors.forEach(a => {
+  const m = L.marker([a.lat, a.lng], {icon: makeIcon(a.type)});
+  const presenceHtml = a.presence ? `<div class="popup-presence">Presencia: ${a.presence}</div>` : '';
+  m.bindPopup(
+    `<div class="popup-district">${a.district}</div>
+     <div class="popup-title">${a.name}</div>
+     <span class="popup-tag">${a.type}</span>
+     <div>${a.desc}</div>
+     ${presenceHtml}`
+  );
+  m.districtName = a.district;
+  m.typeName = a.type;
+  m.addTo(map);
+  markers.push(m);
+});
+
+// ---- Sidebar: filters ----
+const districts = [...new Set(DATA.actors.map(a=>a.district))];
+const types = [...new Set(DATA.actors.map(a=>a.type))];
+
+const districtBox = document.getElementById('district-filters');
+districts.forEach(d=>{
+  const id = 'd_'+d.replace(/\s+/g,'_');
+  districtBox.innerHTML += `<label><input type="checkbox" class="dfilter" value="${d}" checked id="${id}"> ${d}</label>`;
+});
+
+const typeBox = document.getElementById('type-filters');
+types.forEach(t=>{
+  const s = STYLE[t] || {color:"#333"};
+  const id = 't_'+t.replace(/\s+/g,'_');
+  typeBox.innerHTML += `<label><input type="checkbox" class="tfilter" value="${t}" checked id="${id}"> <span style="color:${s.color};font-weight:bold;">●</span> ${t}</label>`;
+});
+
+const legendBox = document.getElementById('legend');
+Object.entries(STYLE).forEach(([name,s])=>{
+  legendBox.innerHTML += `<div class="legend-item"><span class="legend-dot" style="background:${s.color}"></span>${s.icon} ${name}</div>`;
+});
+
+function applyFilters(){
+  const activeD = [...document.querySelectorAll('.dfilter:checked')].map(el=>el.value);
+  const activeT = [...document.querySelectorAll('.tfilter:checked')].map(el=>el.value);
+  let count = 0;
+  markers.forEach(m=>{
+    const show = activeD.includes(m.districtName) && activeT.includes(m.typeName);
+    if(show){ if(!map.hasLayer(m)) m.addTo(map); count++; }
+    else { if(map.hasLayer(m)) map.removeLayer(m); }
+  });
+  document.getElementById('stat-count').textContent = `Mostrando ${count} de ${DATA.actors.length} actores/entidades`;
+}
+document.querySelectorAll('.dfilter, .tfilter').forEach(el=>el.addEventListener('change', applyFilters));
+document.getElementById('reset-btn').addEventListener('click', ()=>{
+  document.querySelectorAll('.dfilter, .tfilter').forEach(el=>el.checked = true);
+  applyFilters();
+});
+applyFilters();
+
+// Fit bounds to all markers + centers
+const allPts = DATA.actors.map(a=>[a.lat,a.lng]).concat(Object.values(DATA.centers));
+map.fitBounds(allPts, {padding:[30,30]});
+</script>
+</body>
+</html>
